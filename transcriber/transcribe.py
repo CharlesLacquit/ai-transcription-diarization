@@ -1,0 +1,75 @@
+import logging
+import os
+from typing import Any
+import whisperx
+from transcriber.config import Config
+
+logger = logging.getLogger(__name__)
+
+MODELS_DIR = "/app/models"
+
+# faster-whisper caches under models--Systran--faster-whisper-{name}/snapshots/
+def _get_model_path(model_name: str) -> str:
+    repo_dir = os.path.join(
+        MODELS_DIR,
+        f"models--Systran--faster-whisper-{model_name}",
+        "snapshots",
+    )
+    if os.path.exists(repo_dir):
+        snapshots = os.listdir(repo_dir)
+        if snapshots:
+            snapshot_path = os.path.join(repo_dir, snapshots[0])
+            logger.info(f"Using local model at: {snapshot_path}")
+            return snapshot_path
+
+    logger.warning(f"Local model not found, will attempt download for: {model_name}")
+    return model_name
+
+def load_whisper_model(config: Config) -> Any:
+    logger.info(
+        f"Loading Whisper model '{config.whisper_model}' "
+        f"on {config.device} with compute type {config.compute_type}"
+    )
+
+    model_path = _get_model_path(config.whisper_model)
+    model = whisperx.load_model(
+        model_path,
+        device=config.device,
+        compute_type=config.compute_type,
+        download_root=MODELS_DIR,
+    )
+    logger.info("Whisper model loaded successfully")
+    return model
+
+def transcribe_audio(audio_path: str, config: Config) -> dict:
+    """Run whisperx transcription and alignment."""
+    logger.info(f"Starting transcription: {audio_path}")
+
+    audio = whisperx.load_audio(audio_path)
+
+    model = load_whisper_model(config)
+    result = model.transcribe(audio, batch_size=4)
+    language = result.get("language", "unknown")
+    logger.info(f"Transcription complete. Detected language: {language}")
+
+    align_model, align_metadata = whisperx.load_align_model(
+        language_code=language,
+        device=config.device,
+        model_dir=MODELS_DIR,
+    )
+
+    aligned_result = whisperx.align(
+        result["segments"],
+        align_model,
+        align_metadata,
+        audio,
+        config.device,
+        return_char_alignments=False,
+    )
+    segments = aligned_result.get("segments", [])
+    logger.info(f"Alignment complete. Got {len(segments)} segments")
+
+    return {
+        "segments": segments,
+        "language": language,
+    }
