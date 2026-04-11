@@ -27,8 +27,11 @@ def diarize_audio(audio_path: str, config: Config) -> list[dict]:
     logger.info(f"Running diarization on: {audio_path}")
     diarization = pipeline(audio_path)
 
+    # pyannote 4.x wraps this differently
+    annotation = getattr(diarization, "speaker_diarization", diarization)
+
     turns = []
-    for turn, _, speaker in diarization.itertracks(yield_label=True):
+    for turn, _, speaker in annotation.itertracks(yield_label=True):
         turns.append({
             "start": round(turn.start, 3),
             "end": round(turn.end, 3),
