@@ -10,6 +10,7 @@ from transcriber.transcribe import transcribe_audio
 from transcriber.diarize import diarize_audio
 from transcriber.align import assign_speakers
 from transcriber.output import build_output, write_output
+from transcriber.formatters import to_srt, to_vtt
 
 # Configure logging once at the entry point
 logging.basicConfig(
@@ -67,6 +68,17 @@ logger = logging.getLogger(__name__)
     default=None,
     help="Maximum number of speakers. Use when exact count is unknown.",
 )
+@click.option(
+    "--format",
+    "output_format",
+    type=click.Choice(["json", "srt", "vtt"], case_sensitive=False),
+    default="json",
+    show_default=True,
+    help=(
+        "Output format. The --output path extension must match the chosen "
+        "format (.json, .srt, .vtt)."
+    ),
+)
 def transcribe(
     audio_file: str,
     output: str,
@@ -75,6 +87,7 @@ def transcribe(
     num_speakers: Optional[int],
     min_speakers: Optional[int],
     max_speakers: Optional[int],
+    output_format: str,
 ) -> None:
     """Transcribe an audio file and identify speakers.
 
@@ -90,6 +103,16 @@ def transcribe(
     """
     start_time = time.time()
     logger.info(f"Starting transcription pipeline for: {audio_file}")
+
+    output_format = output_format.lower()
+    expected_ext = f".{output_format}"
+    actual_ext = os.path.splitext(output)[1].lower()
+    if actual_ext != expected_ext:
+        logger.error(
+            f"Output path extension '{actual_ext}' does not match --format "
+            f"'{output_format}'. Expected extension: '{expected_ext}'"
+        )
+        sys.exit(2)
 
     if num_speakers is not None and (min_speakers is not None or max_speakers is not None):
         logger.error(
@@ -176,13 +199,28 @@ def transcribe(
     )
 
     try:
-        written_path = write_output(output_data, output)
+        if output_format == "json":
+            written_path = write_output(output_data, output)
+        else:
+            rendered = to_srt(enriched_segments) if output_format == "srt" else to_vtt(enriched_segments)
+            written_path = _write_text_output(rendered, output)
         logger.info(f"Pipeline complete in {processing_time:.1f}s")
         logger.info(f"Output written to: {written_path}")
         click.echo(f"\nDone. Output: {written_path}")
     except RuntimeError as e:
         logger.error(f"Failed to write output: {e}")
         sys.exit(1)
+
+
+def _write_text_output(content: str, output_path: str) -> str:
+    abs_path = os.path.abspath(output_path)
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    try:
+        with open(abs_path, "w", encoding="utf-8") as f:
+            f.write(content)
+    except OSError as e:
+        raise RuntimeError(f"Failed to write output file: {abs_path}\nDetails: {e}")
+    return abs_path
 
 if __name__ == "__main__":
     transcribe()
