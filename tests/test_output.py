@@ -65,6 +65,30 @@ def test_build_output_forced_language_source():
     assert output["metadata"]["language_source"] == "forced"
 
 
+def test_build_output_speaker_hints_default_null():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=1.0,
+    )
+    hints = output["metadata"]["speaker_hints"]
+    assert hints == {"num_speakers": None, "min_speakers": None, "max_speakers": None}
+
+
+def test_build_output_speaker_hints_recorded():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=1.0,
+        speaker_hints={"num_speakers": 3, "min_speakers": None, "max_speakers": None},
+    )
+    assert output["metadata"]["speaker_hints"]["num_speakers"] == 3
+
+
 def test_build_output_gpu_mode():
     config = Config(
         hf_token="test",

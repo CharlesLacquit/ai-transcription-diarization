@@ -46,11 +46,35 @@ logger = logging.getLogger(__name__)
         "auto-detection picks the dominant language."
     ),
 )
+@click.option(
+    "--num-speakers",
+    type=int,
+    default=None,
+    help=(
+        "Exact number of speakers in the audio. Improves diarization "
+        "accuracy when known. Mutually exclusive with --min-speakers/--max-speakers."
+    ),
+)
+@click.option(
+    "--min-speakers",
+    type=int,
+    default=None,
+    help="Minimum number of speakers. Use when exact count is unknown.",
+)
+@click.option(
+    "--max-speakers",
+    type=int,
+    default=None,
+    help="Maximum number of speakers. Use when exact count is unknown.",
+)
 def transcribe(
     audio_file: str,
     output: str,
     skip_diarization: bool,
     language: Optional[str],
+    num_speakers: Optional[int],
+    min_speakers: Optional[int],
+    max_speakers: Optional[int],
 ) -> None:
     """Transcribe an audio file and identify speakers.
 
@@ -61,9 +85,25 @@ def transcribe(
         python cli.py meeting.wav --output results/meeting.json
         python cli.py meeting.wav --skip-diarization
         python cli.py meeting.wav --language en
+        python cli.py meeting.wav --num-speakers 3
+        python cli.py meeting.wav --min-speakers 2 --max-speakers 5
     """
     start_time = time.time()
     logger.info(f"Starting transcription pipeline for: {audio_file}")
+
+    if num_speakers is not None and (min_speakers is not None or max_speakers is not None):
+        logger.error(
+            "--num-speakers is mutually exclusive with --min-speakers/--max-speakers"
+        )
+        sys.exit(2)
+
+    if (
+        min_speakers is not None
+        and max_speakers is not None
+        and min_speakers > max_speakers
+    ):
+        logger.error("--min-speakers cannot be greater than --max-speakers")
+        sys.exit(2)
 
     try:
         config = load_config(language=language)
@@ -88,7 +128,13 @@ def transcribe(
     speaker_turns = []
     if not skip_diarization:
         try:
-            speaker_turns = diarize_audio(audio_path, config)
+            speaker_turns = diarize_audio(
+                audio_path,
+                config,
+                num_speakers=num_speakers,
+                min_speakers=min_speakers,
+                max_speakers=max_speakers,
+            )
         except Exception as e:
             logger.error(f"Diarization failed: {e}")
             logger.warning("Continuing without speaker labels")
@@ -106,6 +152,11 @@ def transcribe(
         config=config,
         processing_time_seconds=processing_time,
         language_source=transcription.get("language_source", "detected"),
+        speaker_hints={
+            "num_speakers": num_speakers,
+            "min_speakers": min_speakers,
+            "max_speakers": max_speakers,
+        },
     )
 
     try:
