@@ -43,6 +43,7 @@ def test_build_output_metadata_fields():
     )
     meta = output["metadata"]
     assert meta["language"] == "en"
+    assert meta["language_source"] == "detected"
     assert meta["whisper_model"] == "base"
     assert meta["device"] == "cpu"
     assert meta["processing_mode"] == "cpu"
@@ -50,6 +51,18 @@ def test_build_output_metadata_fields():
     assert meta["audio_file"] == "meeting.wav"
     assert meta["processing_time_seconds"] == 42.5
     assert "created_at" in meta
+
+
+def test_build_output_forced_language_source():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/meeting.wav",
+        config=_make_config(),
+        processing_time_seconds=1.0,
+        language_source="forced",
+    )
+    assert output["metadata"]["language_source"] == "forced"
 
 
 def test_build_output_gpu_mode():

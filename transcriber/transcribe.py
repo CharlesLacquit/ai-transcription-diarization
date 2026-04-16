@@ -48,9 +48,16 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
     audio = whisperx.load_audio(audio_path)
 
     model = load_whisper_model(config)
-    result = model.transcribe(audio, batch_size=4)
+
+    transcribe_kwargs = {"batch_size": 4}
+    if config.language:
+        transcribe_kwargs["language"] = config.language
+        logger.info(f"Forcing language: {config.language} (auto-detection skipped)")
+
+    result = model.transcribe(audio, **transcribe_kwargs)
     language = result.get("language", "unknown")
-    logger.info(f"Transcription complete. Detected language: {language}")
+    language_source = "forced" if config.language else "detected"
+    logger.info(f"Transcription complete. Language: {language} ({language_source})")
 
     align_model, align_metadata = whisperx.load_align_model(
         language_code=language,
@@ -72,4 +79,5 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
     return {
         "segments": segments,
         "language": language,
+        "language_source": language_source,
     }

@@ -2,6 +2,7 @@ import logging
 import os
 import sys
 import time
+from typing import Optional
 import click
 from transcriber.config import load_config
 from transcriber.audio import prepare_audio
@@ -33,7 +34,24 @@ logger = logging.getLogger(__name__)
     default=False,
     help="Skip speaker diarization. Useful for single-speaker audio or testing.",
 )
-def transcribe(audio_file: str, output: str, skip_diarization: bool) -> None:
+@click.option(
+    "--language",
+    "-l",
+    default=None,
+    help=(
+        "ISO language code (e.g. 'en', 'fr') to skip auto-detection and "
+        "improve accuracy on known monolingual audio. "
+        "WARNING: Whisper does not support code-switching. For bilingual "
+        "audio (e.g. French+English in the same file), omit this flag so "
+        "auto-detection picks the dominant language."
+    ),
+)
+def transcribe(
+    audio_file: str,
+    output: str,
+    skip_diarization: bool,
+    language: Optional[str],
+) -> None:
     """Transcribe an audio file and identify speakers.
 
     AUDIO_FILE: Path to the input audio file (WAV, MP3, M4A, etc.)
@@ -42,12 +60,13 @@ def transcribe(audio_file: str, output: str, skip_diarization: bool) -> None:
         python cli.py meeting.wav
         python cli.py meeting.wav --output results/meeting.json
         python cli.py meeting.wav --skip-diarization
+        python cli.py meeting.wav --language en
     """
     start_time = time.time()
     logger.info(f"Starting transcription pipeline for: {audio_file}")
 
     try:
-        config = load_config()
+        config = load_config(language=language)
     except ValueError as e:
         logger.error(f"Configuration error: {e}")
         sys.exit(1)
@@ -86,6 +105,7 @@ def transcribe(audio_file: str, output: str, skip_diarization: bool) -> None:
         audio_path=audio_file,
         config=config,
         processing_time_seconds=processing_time,
+        language_source=transcription.get("language_source", "detected"),
     )
 
     try:

@@ -12,6 +12,7 @@ def build_output(
     audio_path: str,
     config: Config,
     processing_time_seconds: float,
+    language_source: str = "detected",
 ) -> dict:
     """Build the structured JSON output."""
     return {
@@ -21,6 +22,7 @@ def build_output(
             config=config,
             processing_time_seconds=processing_time_seconds,
             segment_count=len(segments),
+            language_source=language_source,
         ),
         "segments": segments,
     }
@@ -31,11 +33,13 @@ def _build_metadata(
     config: Config,
     processing_time_seconds: float,
     segment_count: int,
+    language_source: str,
 ) -> dict:
     return {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "audio_file": os.path.basename(audio_path),
         "language": language,
+        "language_source": language_source,
         "whisper_model": config.whisper_model,
         "device": config.device,
         "compute_type": config.compute_type,
