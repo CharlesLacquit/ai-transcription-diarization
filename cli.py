@@ -114,7 +114,9 @@ def transcribe(
     try:
         working_dir = os.path.join("outputs", "tmp")
         os.makedirs(working_dir, exist_ok=True)
+        audio_prep_start = time.time()
         audio_path = prepare_audio(audio_file, working_dir)
+        audio_prep_time = time.time() - audio_prep_start
     except (FileNotFoundError, ValueError, RuntimeError) as e:
         logger.error(f"Audio preparation failed: {e}")
         sys.exit(1)
@@ -126,8 +128,10 @@ def transcribe(
         sys.exit(1)
 
     speaker_turns = []
+    diarization_time = 0.0
     if not skip_diarization:
         try:
+            diarize_start = time.time()
             speaker_turns = diarize_audio(
                 audio_path,
                 config,
@@ -135,16 +139,27 @@ def transcribe(
                 min_speakers=min_speakers,
                 max_speakers=max_speakers,
             )
+            diarization_time = time.time() - diarize_start
         except Exception as e:
             logger.error(f"Diarization failed: {e}")
             logger.warning("Continuing without speaker labels")
 
+    assign_start = time.time()
     enriched_segments = assign_speakers(
         transcription["segments"],
         speaker_turns,
     )
+    speaker_assignment_time = time.time() - assign_start
 
     processing_time = time.time() - start_time
+    timings = {
+        "total": round(processing_time, 2),
+        "audio_prep": round(audio_prep_time, 2),
+        "transcription": round(transcription.get("transcription_time", 0.0), 2),
+        "alignment": round(transcription.get("alignment_time", 0.0), 2),
+        "diarization": round(diarization_time, 2),
+        "speaker_assignment": round(speaker_assignment_time, 2),
+    }
     output_data = build_output(
         segments=enriched_segments,
         language=transcription["language"],
@@ -157,6 +172,7 @@ def transcribe(
             "min_speakers": min_speakers,
             "max_speakers": max_speakers,
         },
+        timing_seconds=timings,
     )
 
     try:

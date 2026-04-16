@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 from typing import Any
 import whisperx
 from transcriber.config import Config
@@ -42,7 +43,11 @@ def load_whisper_model(config: Config) -> Any:
     return model
 
 def transcribe_audio(audio_path: str, config: Config) -> dict:
-    """Run whisperx transcription and alignment."""
+    """Run whisperx transcription and alignment.
+
+    Returns segments, language, language_source, and per-stage timings
+    (transcription_time, alignment_time) in seconds.
+    """
     logger.info(f"Starting transcription: {audio_path}")
 
     audio = whisperx.load_audio(audio_path)
@@ -54,11 +59,18 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
         transcribe_kwargs["language"] = config.language
         logger.info(f"Forcing language: {config.language} (auto-detection skipped)")
 
+    transcribe_start = time.time()
     result = model.transcribe(audio, **transcribe_kwargs)
+    transcription_time = time.time() - transcribe_start
+
     language = result.get("language", "unknown")
     language_source = "forced" if config.language else "detected"
-    logger.info(f"Transcription complete. Language: {language} ({language_source})")
+    logger.info(
+        f"Transcription complete in {transcription_time:.1f}s. "
+        f"Language: {language} ({language_source})"
+    )
 
+    align_start = time.time()
     align_model, align_metadata = whisperx.load_align_model(
         language_code=language,
         device=config.device,
@@ -73,11 +85,14 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
         config.device,
         return_char_alignments=False,
     )
+    alignment_time = time.time() - align_start
     segments = aligned_result.get("segments", [])
-    logger.info(f"Alignment complete. Got {len(segments)} segments")
+    logger.info(f"Alignment complete in {alignment_time:.1f}s. Got {len(segments)} segments")
 
     return {
         "segments": segments,
         "language": language,
         "language_source": language_source,
+        "transcription_time": transcription_time,
+        "alignment_time": alignment_time,
     }

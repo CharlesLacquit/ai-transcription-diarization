@@ -89,6 +89,43 @@ def test_build_output_speaker_hints_recorded():
     assert output["metadata"]["speaker_hints"]["num_speakers"] == 3
 
 
+def test_build_output_timing_breakdown():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=42.5,
+        timing_seconds={
+            "total": 42.5,
+            "audio_prep": 0.5,
+            "transcription": 20.0,
+            "alignment": 2.0,
+            "diarization": 15.0,
+            "speaker_assignment": 0.1,
+        },
+    )
+    t = output["metadata"]["timing_seconds"]
+    assert t["total"] == 42.5
+    assert t["transcription"] == 20.0
+    assert t["diarization"] == 15.0
+    assert output["metadata"]["processing_time_seconds"] == 42.5
+
+
+def test_build_output_timing_defaults_when_omitted():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=5.0,
+    )
+    t = output["metadata"]["timing_seconds"]
+    assert t["total"] == 5.0
+    assert t["transcription"] is None
+    assert t["diarization"] is None
+
+
 def test_build_output_gpu_mode():
     config = Config(
         hf_token="test",

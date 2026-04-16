@@ -15,6 +15,7 @@ def build_output(
     processing_time_seconds: float,
     language_source: str = "detected",
     speaker_hints: Optional[dict] = None,
+    timing_seconds: Optional[dict] = None,
 ) -> dict:
     """Build the structured JSON output."""
     return {
@@ -26,6 +27,7 @@ def build_output(
             segment_count=len(segments),
             language_source=language_source,
             speaker_hints=speaker_hints,
+            timing_seconds=timing_seconds,
         ),
         "segments": segments,
     }
@@ -38,6 +40,7 @@ def _build_metadata(
     segment_count: int,
     language_source: str,
     speaker_hints: Optional[dict],
+    timing_seconds: Optional[dict],
 ) -> dict:
     return {
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -49,9 +52,24 @@ def _build_metadata(
         "compute_type": config.compute_type,
         "processing_mode": "cpu" if config.device == "cpu" else "gpu",
         "processing_time_seconds": round(processing_time_seconds, 2),
+        "timing_seconds": _normalize_timings(timing_seconds, processing_time_seconds),
         "segment_count": segment_count,
         "speaker_hints": _normalize_speaker_hints(speaker_hints),
     }
+
+
+def _normalize_timings(timings: Optional[dict], total: float) -> dict:
+    base = {
+        "total": round(total, 2),
+        "audio_prep": None,
+        "transcription": None,
+        "alignment": None,
+        "diarization": None,
+        "speaker_assignment": None,
+    }
+    if timings:
+        base.update({k: v for k, v in timings.items() if k in base})
+    return base
 
 def _normalize_speaker_hints(hints: Optional[dict]) -> dict:
     if not hints:
