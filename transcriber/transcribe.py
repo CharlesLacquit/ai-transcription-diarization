@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 from typing import Any
 import whisperx
 from transcriber.config import Config
@@ -42,16 +43,34 @@ def load_whisper_model(config: Config) -> Any:
     return model
 
 def transcribe_audio(audio_path: str, config: Config) -> dict:
-    """Run whisperx transcription and alignment."""
+    """Run whisperx transcription and alignment.
+
+    Returns segments, language, language_source, and per-stage timings
+    (transcription_time, alignment_time) in seconds.
+    """
     logger.info(f"Starting transcription: {audio_path}")
 
     audio = whisperx.load_audio(audio_path)
 
     model = load_whisper_model(config)
-    result = model.transcribe(audio, batch_size=4)
-    language = result.get("language", "unknown")
-    logger.info(f"Transcription complete. Detected language: {language}")
 
+    transcribe_kwargs = {"batch_size": 4}
+    if config.language:
+        transcribe_kwargs["language"] = config.language
+        logger.info(f"Forcing language: {config.language} (auto-detection skipped)")
+
+    transcribe_start = time.time()
+    result = model.transcribe(audio, **transcribe_kwargs)
+    transcription_time = time.time() - transcribe_start
+
+    language = result.get("language", "unknown")
+    language_source = "forced" if config.language else "detected"
+    logger.info(
+        f"Transcription complete in {transcription_time:.1f}s. "
+        f"Language: {language} ({language_source})"
+    )
+
+    align_start = time.time()
     align_model, align_metadata = whisperx.load_align_model(
         language_code=language,
         device=config.device,
@@ -66,10 +85,30 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
         config.device,
         return_char_alignments=False,
     )
+    alignment_time = time.time() - align_start
     segments = aligned_result.get("segments", [])
-    logger.info(f"Alignment complete. Got {len(segments)} segments")
+    segments = _attach_confidence(segments)
+    logger.info(f"Alignment complete in {alignment_time:.1f}s. Got {len(segments)} segments")
 
     return {
         "segments": segments,
         "language": language,
+        "language_source": language_source,
+        "transcription_time": transcription_time,
+        "alignment_time": alignment_time,
     }
+
+
+def _attach_confidence(segments: list[dict]) -> list[dict]:
+    """Compute per-segment confidence as the mean of word-level alignment
+    scores. Null when no word scores are available (e.g. segment with no
+    aligned words)."""
+    enriched = []
+    for seg in segments:
+        words = seg.get("words") or []
+        word_scores = [w.get("score") for w in words if isinstance(w.get("score"), (int, float))]
+        confidence = round(sum(word_scores) / len(word_scores), 4) if word_scores else None
+        seg_out = dict(seg)
+        seg_out["confidence"] = confidence
+        enriched.append(seg_out)
+    return enriched

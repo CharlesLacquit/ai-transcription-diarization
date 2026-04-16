@@ -43,6 +43,7 @@ def test_build_output_metadata_fields():
     )
     meta = output["metadata"]
     assert meta["language"] == "en"
+    assert meta["language_source"] == "detected"
     assert meta["whisper_model"] == "base"
     assert meta["device"] == "cpu"
     assert meta["processing_mode"] == "cpu"
@@ -50,6 +51,79 @@ def test_build_output_metadata_fields():
     assert meta["audio_file"] == "meeting.wav"
     assert meta["processing_time_seconds"] == 42.5
     assert "created_at" in meta
+
+
+def test_build_output_forced_language_source():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/meeting.wav",
+        config=_make_config(),
+        processing_time_seconds=1.0,
+        language_source="forced",
+    )
+    assert output["metadata"]["language_source"] == "forced"
+
+
+def test_build_output_speaker_hints_default_null():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=1.0,
+    )
+    hints = output["metadata"]["speaker_hints"]
+    assert hints == {"num_speakers": None, "min_speakers": None, "max_speakers": None}
+
+
+def test_build_output_speaker_hints_recorded():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=1.0,
+        speaker_hints={"num_speakers": 3, "min_speakers": None, "max_speakers": None},
+    )
+    assert output["metadata"]["speaker_hints"]["num_speakers"] == 3
+
+
+def test_build_output_timing_breakdown():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=42.5,
+        timing_seconds={
+            "total": 42.5,
+            "audio_prep": 0.5,
+            "transcription": 20.0,
+            "alignment": 2.0,
+            "diarization": 15.0,
+            "speaker_assignment": 0.1,
+        },
+    )
+    t = output["metadata"]["timing_seconds"]
+    assert t["total"] == 42.5
+    assert t["transcription"] == 20.0
+    assert t["diarization"] == 15.0
+    assert output["metadata"]["processing_time_seconds"] == 42.5
+
+
+def test_build_output_timing_defaults_when_omitted():
+    output = build_output(
+        segments=[],
+        language="en",
+        audio_path="/audio/x.wav",
+        config=_make_config(),
+        processing_time_seconds=5.0,
+    )
+    t = output["metadata"]["timing_seconds"]
+    assert t["total"] == 5.0
+    assert t["transcription"] is None
+    assert t["diarization"] is None
 
 
 def test_build_output_gpu_mode():
