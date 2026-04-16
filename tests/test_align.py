@@ -36,3 +36,25 @@ def test_assign_speakers_unknown_when_no_overlap():
     turns = [{"start": 0.0, "end": 5.0, "speaker": "SPEAKER_00"}]
     result = assign_speakers(segments, turns)
     assert result[0]["speaker"] == "UNKNOWN"
+
+def test_assign_speakers_propagates_confidence():
+    segments = [
+        {"start": 0.0, "end": 3.0, "text": "Hello", "confidence": 0.92}
+    ]
+    turns = [{"start": 0.0, "end": 3.0, "speaker": "SPEAKER_00"}]
+    result = assign_speakers(segments, turns)
+    assert result[0]["confidence"] == 0.92
+
+def test_assign_speakers_null_confidence_when_missing():
+    segments = [{"start": 0.0, "end": 3.0, "text": "Hello"}]
+    turns = [{"start": 0.0, "end": 3.0, "speaker": "SPEAKER_00"}]
+    result = assign_speakers(segments, turns)
+    assert result[0]["confidence"] is None
+
+def test_assign_speakers_no_turns_preserves_confidence():
+    segments = [
+        {"start": 0.0, "end": 3.0, "text": "Hello", "confidence": 0.5}
+    ]
+    result = assign_speakers(segments, [])
+    assert result[0]["speaker"] == "UNKNOWN"
+    assert result[0]["confidence"] == 0.5

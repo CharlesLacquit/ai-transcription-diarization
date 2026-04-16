@@ -11,32 +11,26 @@ def assign_speakers(
     """
     if not speaker_turns:
         logger.warning("No speaker turns found, all segments will be UNKNOWN")
-        return [
-            {
-                "start": seg.get("start", 0.0),
-                "end": seg.get("end", 0.0),
-                "text": seg.get("text", "").strip(),
-                "speaker": "UNKNOWN",
-            }
-            for seg in transcript_segments
-        ]
+        return [_build_enriched(seg, "UNKNOWN") for seg in transcript_segments]
 
     enriched = []
     for segment in transcript_segments:
         seg_start = segment.get("start", 0.0)
         seg_end = segment.get("end", 0.0)
-        text = segment.get("text", "").strip()
-
         speaker = _find_best_speaker(seg_start, seg_end, speaker_turns)
-
-        enriched.append({
-            "start": round(seg_start, 3),
-            "end": round(seg_end, 3),
-            "text": text,
-            "speaker": speaker,
-        })
+        enriched.append(_build_enriched(segment, speaker))
 
     return enriched
+
+
+def _build_enriched(segment: dict, speaker: str) -> dict:
+    return {
+        "start": round(segment.get("start", 0.0), 3),
+        "end": round(segment.get("end", 0.0), 3),
+        "text": segment.get("text", "").strip(),
+        "speaker": speaker,
+        "confidence": segment.get("confidence"),
+    }
 
 def _find_best_speaker(
     seg_start: float,

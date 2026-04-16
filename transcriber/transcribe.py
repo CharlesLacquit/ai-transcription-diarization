@@ -87,6 +87,7 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
     )
     alignment_time = time.time() - align_start
     segments = aligned_result.get("segments", [])
+    segments = _attach_confidence(segments)
     logger.info(f"Alignment complete in {alignment_time:.1f}s. Got {len(segments)} segments")
 
     return {
@@ -96,3 +97,18 @@ def transcribe_audio(audio_path: str, config: Config) -> dict:
         "transcription_time": transcription_time,
         "alignment_time": alignment_time,
     }
+
+
+def _attach_confidence(segments: list[dict]) -> list[dict]:
+    """Compute per-segment confidence as the mean of word-level alignment
+    scores. Null when no word scores are available (e.g. segment with no
+    aligned words)."""
+    enriched = []
+    for seg in segments:
+        words = seg.get("words") or []
+        word_scores = [w.get("score") for w in words if isinstance(w.get("score"), (int, float))]
+        confidence = round(sum(word_scores) / len(word_scores), 4) if word_scores else None
+        seg_out = dict(seg)
+        seg_out["confidence"] = confidence
+        enriched.append(seg_out)
+    return enriched
